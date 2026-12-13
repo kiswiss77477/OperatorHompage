@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카메라 선택 호출 흐름</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=Noto+Sans+KR:wght@400;600;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical walkthrough shown to a dev team
+   IDEA a sequence diagram that plays like a replay of one button press
+   PICTURE the six lifelines with a red token travelling message by message
+   COLOUR white / night #0e1116, frontend blue #0a5cff, backend amber #ffb400, token red #e6261f
+   TYPE Figtree 800 + Noto Sans KR, JetBrains Mono for file names
+   LAYOUT diagram left, step list right on wide screens; stacked below 1100px, diagram scrolls sideways on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e9edf2);--mute:light-dark(#5b6470,#9aa4b0);--line:light-dark(#d9dde2,#2a313b);--panel:light-dark(#f5f6f8,#161b22);--blue:#0a5cff;--amber:#ffb400;--red:#e6261f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.1;letter-spacing:-.02em;margin:0 0 10px;font-weight:800;text-wrap:balance}
+.lead{margin:0;color:var(--mute);max-width:68ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px;font-size:14px;font-weight:600}
+.legend span{display:flex;align-items:center;gap:8px}
+.legend i{width:22px;height:6px;border-radius:3px}
+.grid{display:grid;gap:24px}
+aside{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:800px){aside{grid-template-columns:minmax(0,1fr)}}
+#dia{max-width:1040px;margin:0 auto}
+.scroll{overflow-x:auto}
+#dia{display:block;width:100%;min-width:640px;height:auto}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+button{font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:0 16px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.now{background:var(--panel);border-radius:12px;padding:18px 20px;border-left:6px solid var(--red)}
+.now .k{font:500 13px "JetBrains Mono",ui-monospace,monospace;color:var(--mute)}
+.now h2{font-size:22px;line-height:1.25;margin:4px 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px;border:1.5px solid var(--line)}
+.chip.file{font-family:"JetBrains Mono",ui-monospace,monospace;font-weight:500}
+.chip.ui{border-color:var(--blue);color:var(--blue)}
+.chip.worker{border-color:var(--amber);color:light-dark(#9a6b00,var(--amber))}
+.now p{margin:0}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:2px 8px}
+ol.steps button{width:100%;text-align:left;display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:8px;align-items:center;border:0;background:transparent;font-weight:500;min-height:40px;padding:4px 10px;border-radius:8px}
+ol.steps button.on{background:var(--panel);font-weight:800}
+ol.steps button.done{color:var(--mute)}
+ol.steps .n{font-weight:800;color:var(--mute)}
+ol.steps button.on .n{color:var(--red)}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+.modes{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;padding:3px;gap:3px;margin-top:18px}
+.modes button{border:0;min-height:40px}
+.modes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hidden{display:none!important}
+.sc{display:grid;gap:6px}
+.sc button{text-align:left;font-weight:600;min-height:52px;padding:8px 14px}
+.sc button[aria-pressed=true]{border-color:var(--red);background:var(--panel);font-weight:800}
+dl.imp{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 14px;margin:14px 0 0;font-size:15px}
+dl.imp dt{font-weight:800}
+dl.imp dd{margin:0}
+.st-m{fill:var(--red)}.st-a{fill:#00a05a}.st-k{fill:var(--mute)}
+.lane-m rect.box{stroke:var(--red);stroke-width:2.5}
+.lane-a rect.box{stroke:#00a05a;stroke-width:2.5}
+.lane-k{opacity:.45}
+.impact .msg{opacity:.25}
+.impact .msg.hit{opacity:1}
+.impact .msg.hit path{stroke:var(--red);stroke-width:3}
+.impact .msg.hit text{fill:var(--ink);font-weight:800}
+.mf{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+svg text{font-family:Figtree,"Noto Sans KR",sans-serif}
+.msg path{stroke:var(--mute);stroke-width:1.5;fill:none}
+.msg text{fill:var(--mute);font-size:12.5px}
+.msg.future{opacity:.28}
+.msg.done path{stroke:var(--ink)}
+.msg.done text{fill:var(--ink)}
+.msg.cur path{stroke:var(--red);stroke-width:3}
+.msg.cur text{fill:var(--ink);font-weight:800}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <h1>버튼 시퀀스 다이어그램</h1>
+    <p class="lead">NGVA 화면에서 전방 카메라 선택 시, 호출 경로와 결과·영상의 반환 과정을 순서대로 재생.</p>
+    <div class="legend"><span><i style="background:var(--blue)"></i>프론트엔드</span><span><i style="background:var(--amber)"></i>백엔드</span><span><i style="background:var(--red)"></i>지금 진행 중인 호출, 바뀌는 곳</span><span><i style="background:#00a05a"></i>새로 추가되는 곳</span></div>
+    <div class="modes" role="group" aria-label="보기"><button id="mFlow" aria-pressed="true">호출 흐름 재생</button><button id="mImp" aria-pressed="false">기능 교체 영향</button></div>
+  </div>
+</header>
+<main class="band" style="padding-top:0">
+  <div class="wrap grid">
+    <section>
+      <div class="scroll"><svg id="dia" viewBox="0 40 760 656" role="img" aria-label="전방 카메라 선택 시퀀스 다이어그램"></svg></div>
+      <div class="controls" id="ctl">
+        <button id="prev" aria-label="이전 단계">◀ 이전</button>
+        <button id="play" class="primary">일시정지</button>
+        <button id="next" aria-label="다음 단계">다음 ▶</button>
+        <button id="reset">처음부터</button>
+      </div>
+    </section>
+    <aside id="flowP">
+      <div class="now" aria-live="polite">
+        <div class="k" id="k">① / 13</div>
+        <h2 id="t"></h2>
+        <div class="chips"><span class="chip file" id="f"></span><span class="chip" id="th"></span></div>
+        <p id="d"></p>
+      </div>
+      <div><ol class="steps" id="list" style="margin-top:0"></ol>
+      <p class="note">⑦에서 음수 반환 시 ⑧에서 C# 예외로 변환. 단계 클릭 또는 좌우 화살표 키로 이동.</p></div>
+    </aside>
+    <aside id="impP" class="hidden">
+      <div class="now" aria-live="polite">
+        <div class="k">기능 교체 영향</div>
+        <h2 id="it"></h2>
+        <div class="chips"><span class="chip" id="iv"></span></div>
+        <p id="id"></p>
+        <dl class="imp"><dt>바뀌는 파일</dt><dd id="ic" class="mf"></dd><dt>그대로인 파일</dt><dd id="ik" class="mf"></dd><dt>배포</dt><dd id="ide"></dd><dt>테스트</dt><dd id="ite"></dd></dl>
+      </div>
+      <div><p style="margin:0 0 10px">각 층은 바로 아래 층의 함수 이름만 앎(느슨한 결합). 변경 범위가 해당 층에서 멈춰 사이드 이펙트 예측 가능. 상황 선택.</p><div class="sc" id="scl"></div>
+      <p class="note">빨강: 수정 층. 초록: 추가 층. 흐림: 변경 없음.</p></div>
+    </aside>
+  </div>
+</main>
+<script>
+{
+const L=[
+  {n:'사용자',f:'',c:'var(--ink)'},
+  {n:'화면',f:'MainView.axaml',c:'var(--blue)'},
+  {n:'뷰모델',f:'MainViewModel.cs',c:'var(--blue)'},
+  {n:'C# 래퍼',f:'VideoClient.cs',c:'var(--amber)'},
+  {n:'C 경계',f:'video_api.cpp',c:'var(--amber)'},
+  {n:'C++ 코어',f:'VideoManager.cpp',c:'var(--amber)'}
+];
+const S=[
+  {a:0,b:1,t:'전방 카메라 선택',f:'사용자',th:'ui',d:'운용자가 전방 카메라 버튼 선택.'},
+  {a:1,b:2,t:'Command 실행',f:'MainView.axaml',th:'ui',d:'함수 직접 호출 없음. 바인딩된 SelectCameraCommand로 뷰모델 호출.'},
+  {a:2,b:3,t:'SelectSource(Front)',f:'MainViewModel.cs',th:'ui',d:'뷰모델은 C++을 모름. 일반 C# 클래스인 VideoClient만 사용.'},
+  {a:3,b:4,t:'P/Invoke 호출',f:'VideoClient.cs',th:'ui',d:'P/Invoke로 Video_SelectSource(handle, 1) 호출. C++ 객체 대신 핸들 전달.'},
+  {a:4,b:5,t:'selectSource()',f:'video_api.cpp',th:'ui',d:'예외 차단 블록 안에서 VideoManager::selectSource 호출.'},
+  {a:5,b:4,r:1,t:'결과 반환',f:'VideoManager.cpp',th:'ui',d:'영상 소스 변경 후 결과 반환.'},
+  {a:4,b:3,r:1,t:'0 반환 (성공)',f:'video_api.cpp',th:'ui',d:'성공 0, 실패 음수 반환. C++ 예외는 이 지점에서 차단.'},
+  {a:3,b:2,r:1,t:'정상 반환',f:'VideoClient.cs',th:'ui',d:'0이면 정상 반환. 음수면 C# 예외로 변환.'},
+  {a:5,b:4,t:'콜백 호출',f:'VideoManager.cpp',th:'worker',d:'새 프레임 도착 시 C++ 작업 스레드에서 콜백 호출. 이후 프레임마다 반복.'},
+  {a:4,b:3,t:'델리게이트 실행',f:'video_api.cpp',th:'worker',d:'함수 포인터로 C# 델리게이트 실행. 래퍼 필드에 보관해 GC 해제 방지.'},
+  {a:3,b:2,t:'FrameReceived',f:'VideoClient.cs',th:'worker',d:'C# 이벤트로 뷰모델에 통지. 아직 작업 스레드이므로 화면 직접 변경 금지.'},
+  {a:2,b:1,t:'UI 스레드로 갱신',f:'MainViewModel.cs',th:'ui',d:'Dispatcher.UIThread.Post로 UI 스레드 전환 후 화면 값 갱신.'},
+  {a:1,b:0,t:'영상 표시',f:'MainView.axaml',th:'ui',d:'바인딩된 영상 화면에 새 프레임 표시.'}
+];
+const num=i=>String.fromCharCode(0x2460+i);
+const X=i=>70+i*124;
+const Y=i=>140+i*40+(i>=8?44:0);
+const svg=document.getElementById('dia');
+let h='<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>';
+L.forEach((l,i)=>{
+  const x=X(i);
+  h+=`<line x1="${x}" x2="${x}" y1="100" y2="${Y(7)+24}" stroke="var(--line)" stroke-dasharray="3 4"/><line x1="${x}" x2="${x}" y1="${Y(8)-26}" y2="${Y(12)+24}" stroke="var(--line)" stroke-dasharray="3 4"/>`;
+  h+=`<g id="ln${i}"><rect class="box" x="${x-56}" y="48" width="112" height="52" rx="8" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><rect x="${x-56}" y="48" width="112" height="5" rx="2" fill="${l.c}"/>`;
+  h+=l.f?`<text x="${x}" y="76" text-anchor="middle" font-size="14" font-weight="800" fill="var(--ink)">${l.n}</text><text x="${x}" y="93" text-anchor="middle" font-size="11" fill="var(--mute)" font-family="JetBrains Mono,monospace">${l.f}</text>`:`<text x="${x}" y="84" text-anchor="middle" font-size="14" font-weight="800" fill="var(--ink)">${l.n}</text>`;
+  h+=`<text id="tag${i}" x="${x}" y="118" text-anchor="middle" font-size="12.5" font-weight="800"></text></g>`;
+});
+const sy=Y(8)-22;
+h+=`<line x1="20" x2="740" y1="${sy}" y2="${sy}" stroke="var(--mute)" stroke-dasharray="2 3"/><text x="740" y="${sy-8}" text-anchor="end" font-size="12.5" fill="var(--mute)">여기부터 비동기: 영상이 오면 C++ 작업 스레드에서 시작</text>`;
+S.forEach((s,i)=>{
+  const x1=X(s.a),x2=X(s.b)+(s.b>s.a?-2:2),y=Y(i);
+  h+=`<g class="msg" id="m${i}"><path d="M${x1} ${y}H${x2}" marker-end="url(#ah)"${s.r?' stroke-dasharray="5 4"':''}/><text x="${(X(s.a)+X(s.b))/2}" y="${y-8}" text-anchor="middle">${num(i)} ${s.t}</text></g>`;
+});
+h+=`<circle id="tok" r="7" fill="var(--red)" stroke="var(--bg)" stroke-width="3"/>`;
+svg.innerHTML=h;
+const tok=document.getElementById('tok');
+const list=document.getElementById('list');
+list.innerHTML=S.map((s,i)=>`<li><button data-i="${i}"><span class="n">${num(i)}</span><span>${s.t}</span></button></li>`).join('');
+const btns=[...list.querySelectorAll('button')];
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let cur=0,t=0,hold=0,playing=!reduce,last=performance.now();
+const ease=x=>x<.5?2*x*x:1-((-2*x+2)**2)/2;
+function show(){
+  S.forEach((s,i)=>{$('m'+i).setAttribute('class','msg '+(i<cur?'done':i===cur?'cur':'future'));});
+  btns.forEach((b,i)=>{b.className=i===cur?'on':i<cur?'done':'';});
+  const s=S[cur];
+  $('k').textContent=`${num(cur)} / 13`;
+  $('t').textContent=s.t;
+  $('f').textContent=s.f;
+  const th=$('th');th.textContent=s.th==='ui'?'UI 스레드':'C++ 작업 스레드';th.className='chip '+s.th;
+  $('d').textContent=s.d;
+  $('play').textContent=playing?'일시정지':'재생';
+}
+function place(){
+  const s=S[cur],p=reduce||!playing&&t===0?1:ease(Math.min(t,1));
+  tok.setAttribute('cx',X(s.a)+(X(s.b)-X(s.a))*p);
+  tok.setAttribute('cy',Y(cur));
+}
+function go(i){cur=(i+S.length)%S.length;t=playing?0:1;hold=0;show();place();}
+function frame(now){
+  const dt=Math.min(now-last,100);last=now;
+  if(playing){
+    if(t<1){t+=dt/1100;}
+    else{hold+=dt;if(hold>(cur===S.length-1?1800:450)){cur=(cur+1)%S.length;t=0;hold=0;show();}}
+    place();
+  }
+  requestAnimationFrame(frame);
+}
+$('play').addEventListener('click',()=>{playing=!playing;if(playing&&t>=1){hold=0;}show();});
+$('next').addEventListener('click',()=>{playing=false;go(cur+1);});
+$('prev').addEventListener('click',()=>{playing=false;go(cur-1);});
+$('reset').addEventListener('click',()=>{playing=true;go(0);});
+btns.forEach(b=>b.addEventListener('click',()=>{playing=false;go(+b.dataset.i);}));
+addEventListener('keydown',e=>{if(mode!=='flow')return;if(e.key==='ArrowRight'){playing=false;go(cur+1);}if(e.key==='ArrowLeft'){playing=false;go(cur-1);}});
+const SC=[
+  {k:'영상 장비 교체',st:'-kkkkm',hit:[],v:'수정 자리만 올림 (1.2.0 → 1.2.1)',d:'장비 제어 코드는 C++ 코어 안에만 존재. 공개 함수 모양 유지로 C 경계부터 화면까지 변경 없음.',de:'C++ 라이브러리 파일(dll, so)만 교체. 앱 코드와 화면 변경 없음.',te:'C++ 유닛 테스트, 래퍼 통합 테스트'},
+  {k:'화면 배치 변경',st:'-mkkkk',hit:[0],v:'백엔드 버전 그대로',d:'버튼 위치·모양이 바뀌어도 Command 이름이 같으면 뷰모델 이하 영향 없음. 고객별 화면 배포 가능.',de:'앱만 재빌드. 백엔드 패키지 변경 없음.',te:'화면 동작 확인'},
+  {k:'기능 추가 (예: 카메라 줌)',st:'-aaaaa',hit:[],v:'부 자리 올림 (1.2 → 1.3)',d:'모든 층에 새 함수 추가, 기존 함수는 유지. 기존 앱은 새 버전에서도 그대로 동작. 사이드 이펙트 없음.',de:'새 패키지 배포 후, 줌이 필요한 앱만 버전 상향.',te:'새 기능 테스트 추가 + 기존 테스트 전체'},
+  {k:'함수 모양 변경 (예: SelectSource 인자 추가)',st:'-kmmmm',hit:[2,3,4],v:'주 자리 올림 (1.x → 2.0)',d:'공개 함수 모양 변경 시 래퍼와 뷰모델까지 함께 수정. 주 버전 상향으로 짝이 맞지 않는 조합은 시작 시 즉시 차단.',de:'백엔드 패키지와 앱 동시 배포.',te:'전체 테스트 + 프론트엔드 담당자 리뷰'}
+];
+const TAG={m:['수정','st-m'],a:['추가','st-a'],k:['그대로','st-k']};
+let mode='flow',sci=0;
+const scl=$('scl');
+scl.innerHTML=SC.map((c,i)=>`<button data-s="${i}">${c.k}</button>`).join('');
+const sbtns=[...scl.querySelectorAll('button')];
+function showImp(){
+  const c=SC[sci];
+  svg.classList.toggle('impact',mode==='imp');
+  tok.style.display=mode==='imp'?'none':'';
+  L.forEach((l,i)=>{
+    const g=$('ln'+i),tg=$('tag'+i),st=c.st[i];
+    if(mode!=='imp'||st==='-'){g.removeAttribute('class');tg.textContent='';return;}
+    g.setAttribute('class','lane-'+st);tg.textContent=TAG[st][0];tg.setAttribute('class',TAG[st][1]);
+  });
+  S.forEach((s,i)=>{const m=$('m'+i);if(mode==='imp')m.setAttribute('class','msg'+(c.hit.includes(i)?' hit':''));});
+  if(mode!=='imp'){show();place();return;}
+  sbtns.forEach((b,i)=>b.setAttribute('aria-pressed',i===sci));
+  $('it').textContent=c.k;$('iv').textContent=c.v;$('id').textContent=c.d;
+  const files=st=>L.map((l,i)=>c.st[i]===st||(st==='m'&&c.st[i]==='a')?l.f:'').filter(Boolean).join(', ')||'없음';
+  $('ic').textContent=files('m');$('ik').textContent=files('k');$('ide').textContent=c.de;$('ite').textContent=c.te;
+}
+function setMode(m){
+  mode=m;
+  $('mFlow').setAttribute('aria-pressed',m==='flow');$('mImp').setAttribute('aria-pressed',m==='imp');
+  $('flowP').classList.toggle('hidden',m==='imp');$('ctl').classList.toggle('hidden',m==='imp');$('impP').classList.toggle('hidden',m!=='imp');
+  if(m==='imp'){playing=false;}
+  showImp();
+}
+$('mFlow').addEventListener('click',()=>setMode('flow'));
+$('mImp').addEventListener('click',()=>setMode('imp'));
+sbtns.forEach(b=>b.addEventListener('click',()=>{sci=+b.dataset.s;showImp();}));
+if(reduce)t=1;
+show();place();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
